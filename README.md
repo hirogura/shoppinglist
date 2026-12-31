@@ -24,7 +24,7 @@
 ## 画面
 
 ```
-買い物リスト管理シート  v.0.9.0   [設定] [通販で検索] [同期] [エクスポート] [インポート] [アップデート] [再起動]
+買い物リスト管理シート  v.0.10.0   [設定] [通販で検索] [同期] [エクスポート] [インポート] [アップデート] [再起動]
 ┌──────────────────────────────────────────────────┐ ┌──────────────────────┐
 │ 日付 │ 商品名 ▼ │ メモ │ 購入店 ▼ │ 値段 │ URL …  │ │ 通販で検索       [✕] │
 ├──────────────────────────────────────────────────┤ │ [キーワード] [検索]  │
@@ -42,6 +42,7 @@
 
 | バージョン | 内容 |
 | --- | --- |
+| v.0.10.0 | サーバーを Rust (axum + rusqlite) に移植。API・SQLite スキーマ・設定ファイル形式は Node 版と互換で、フロントエンドは従来どおり `public/` を配信 |
 | v.0.9.0 | 設定で「r.jina.ai 経由でヨドバシ.comに接続する」を有効にすると、ヨドバシも検索結果として商品一覧を取得。接続失敗時は直接検索リンクにフォールバック |
 | v.0.8.0 | selfmark と同じ Tailnet 内同期機能を追加。同期元／同期先の片方向ミラー、1日1回の自動同期・手動同期・停止連動に対応 |
 | v.0.7.1 | Easyparser 検索結果の画像フィールド (`image` は画像 ID、`main_image.link` が URL) の解釈を修正し、画像表示が機能するようにした |
@@ -70,7 +71,7 @@ sudo ./deploy/install.sh
 `install.sh` は以下を行います。
 
 1. データ保存先 `/opt/shoppinglist-data` の作成
-2. `npm install --omit=dev`
+2. `npm install --omit=dev` (Node 版フォールバック用。Rust 版は事前に `rust/shoppinglist` へバイナリを配置しておくこと。cargo がある環境では `cargo build --release --manifest-path rust/Cargo.toml` でビルドできる)
 3. `systemd` ユニット (`shoppinglist.service`) の配置・有効化・起動
 4. `tailscale serve --bg 3368` で tailnet 内に公開
 
@@ -84,8 +85,8 @@ sudo ./deploy/install.sh
 手動で起動する場合:
 
 ```bash
-npm start           # 既定で 3368 番ポートで起動
-PORT=8080 npm start # ポート変更
+./rust/shoppinglist            # 既定で 3368 番ポートで起動
+PORT=8080 ./rust/shoppinglist  # ポート変更
 ```
 
 ## エクスポート / インポート
@@ -174,7 +175,7 @@ selfmark と同じ方式で、Tailnet 内の別の買い物リストと購入履
 
 画面右上の「アップデート」を押すと確認後にそのまま最新版を取得します。リポジトリURLやトークンの設定は不要です。
 
-`origin` リモートの現在のブランチを `git fetch` し、`git reset --hard FETCH_HEAD` → `npm install --omit=dev` を実行して、完了後にサービスを再起動します。
+`origin` リモートの現在のブランチを `git fetch` し、`git reset --hard FETCH_HEAD` を実行して、完了後にサービスを再起動します。cargo がある環境では Rust バイナリも再ビルドします。cargo が無い環境では現在のバイナリを保持するため、ソース更新分は再ビルド後に反映されます。
 
 未 push のローカルコミットがある場合は、勝手に破棄せず更新を中止します (安全のため)。
 ローカルの変更を破棄してリモートに合わせたい場合は `POST /api/update` に `{ "force": true }` を指定してください。

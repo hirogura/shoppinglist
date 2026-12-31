@@ -46,3 +46,8 @@ __pycache__/
 .vscode/
 *.swp
 *~
+
+# Rust版バイナリ・ビルド成果物
+rust/target/
+rust/shoppinglist
+rust/shoppinglist.new

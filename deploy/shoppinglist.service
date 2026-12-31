@@ -1,12 +1,12 @@
 [Unit]
-Description=買い物リスト管理シート v0.8.0 (Shopping List Management Sheet)
+Description=買い物リスト管理シート v0.10.0 (Shopping List Management Sheet)
 After=network.target
 
 [Service]
 Type=simple
 User=root
 WorkingDirectory=/opt/shoppinglist
-ExecStart=/usr/bin/node /opt/shoppinglist/server.js
+ExecStart=/opt/shoppinglist/rust/shoppinglist
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
