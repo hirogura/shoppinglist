@@ -5,6 +5,11 @@ const path = require('path');
 const routes = require('./src/routes');
 const { APP_ROOT } = require('./src/db');
 const syncService = require('./src/sync');
+const { maybeMigrateToRust } = require('./src/migrate');
+
+// systemd ユニットが Node 版起動のままなら Rust 版へ切り替えて再起動する
+// (旧 Node 版からのアップデート 1 回で移行を完了させるため。失敗時は Node 版のまま起動)
+maybeMigrateToRust(APP_ROOT);
 
 const PORT = Number(process.env.PORT || 3368);
 const HOST = process.env.HOST || '0.0.0.0';

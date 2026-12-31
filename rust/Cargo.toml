@@ -1,6 +1,6 @@
 [package]
 name = "shoppinglist"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
 description = "買い物リスト管理シート - 購入価格の最安値・平均・最高値を管理するWebアプリ (Rust版)"
 

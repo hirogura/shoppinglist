@@ -47,7 +47,7 @@ __pycache__/
 *.swp
 *~
 
-# Rust版バイナリ・ビルド成果物
+# Rust版ビルド成果物 (バイナリ rust/shoppinglist 自体は同梱のため追跡する)
 rust/target/
-rust/shoppinglist
 rust/shoppinglist.new
+rust/shoppinglist.old

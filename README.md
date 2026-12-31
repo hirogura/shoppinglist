@@ -24,7 +24,7 @@
 ## 画面
 
 ```
-買い物リスト管理シート  v.0.10.0   [設定] [通販で検索] [同期] [エクスポート] [インポート] [アップデート] [再起動]
+買い物リスト管理シート  v.0.10.1   [設定] [通販で検索] [同期] [エクスポート] [インポート] [アップデート] [再起動]
 ┌──────────────────────────────────────────────────┐ ┌──────────────────────┐
 │ 日付 │ 商品名 ▼ │ メモ │ 購入店 ▼ │ 値段 │ URL …  │ │ 通販で検索       [✕] │
 ├──────────────────────────────────────────────────┤ │ [キーワード] [検索]  │
@@ -42,6 +42,7 @@
 
 | バージョン | 内容 |
 | --- | --- |
+| v.0.10.1 | Rust バイナリ (musl 静的リンク) をリポジトリに同梱。旧 Node 版環境でもアップデート 1 回で Rust 版へ自動移行するようにした |
 | v.0.10.0 | サーバーを Rust (axum + rusqlite) に移植。API・SQLite スキーマ・設定ファイル形式は Node 版と互換で、フロントエンドは従来どおり `public/` を配信 |
 | v.0.9.0 | 設定で「r.jina.ai 経由でヨドバシ.comに接続する」を有効にすると、ヨドバシも検索結果として商品一覧を取得。接続失敗時は直接検索リンクにフォールバック |
 | v.0.8.0 | selfmark と同じ Tailnet 内同期機能を追加。同期元／同期先の片方向ミラー、1日1回の自動同期・手動同期・停止連動に対応 |
@@ -68,12 +69,13 @@ cd /opt/shoppinglist
 sudo ./deploy/install.sh
 ```
 
+Rust バイナリ (`rust/shoppinglist`、x86_64 musl 静的リンク) はリポジトリに同梱されているため、Node.js や cargo は不要です。
+
 `install.sh` は以下を行います。
 
 1. データ保存先 `/opt/shoppinglist-data` の作成
-2. `npm install --omit=dev` (Node 版フォールバック用。Rust 版は事前に `rust/shoppinglist` へバイナリを配置しておくこと。cargo がある環境では `cargo build --release --manifest-path rust/Cargo.toml` でビルドできる)
-3. `systemd` ユニット (`shoppinglist.service`) の配置・有効化・起動
-4. `tailscale serve --bg 3368` で tailnet 内に公開
+2. `systemd` ユニット (`shoppinglist.service`) の配置・有効化・起動。既存ユニットがある場合は、サンドボックス設定や `Environment` を保持したまま `ExecStart` だけを Rust バイナリへ切り替えます (元のユニットは `shoppinglist.service.bak-node` にバックアップ)
+3. `tailscale serve --bg 3368` で tailnet 内に公開
 
 | 項目 | 値 |
 | --- | --- |
@@ -175,7 +177,9 @@ selfmark と同じ方式で、Tailnet 内の別の買い物リストと購入履
 
 画面右上の「アップデート」を押すと確認後にそのまま最新版を取得します。リポジトリURLやトークンの設定は不要です。
 
-`origin` リモートの現在のブランチを `git fetch` し、`git reset --hard FETCH_HEAD` を実行して、完了後にサービスを再起動します。cargo がある環境では Rust バイナリも再ビルドします。cargo が無い環境では現在のバイナリを保持するため、ソース更新分は再ビルド後に反映されます。
+`origin` リモートの現在のブランチを `git fetch` し、`git reset --hard FETCH_HEAD` を実行して、完了後にサービスを再起動します。Rust バイナリはリポジトリに同梱されているため、更新と一緒に新しいバイナリへ置き換わります (cargo での再ビルドは不要)。
+
+**旧 Node 版 (v.0.9.x 以前) からの移行**: Node 版の画面から「アップデート」を 1 回実行するだけで Rust 版へ移行します。アップデートで取得した新しい Node コードが再起動時に `deploy/migrate-to-rust.sh` を実行し、systemd ユニットの `ExecStart` を同梱の Rust バイナリへ切り替えて再起動します。元のユニットは `/etc/systemd/system/shoppinglist.service.bak-node` にバックアップされ、サンドボックス設定や `Environment` はそのまま保持されます。データ (`/opt/shoppinglist-data`) と DB スキーマは Node 版と互換のため、そのまま引き継がれます。移行に失敗した場合はユニットを変更せず Node 版のまま起動を続けるので、画面から再度アップデートするか、`sudo ./deploy/install.sh` を実行してください。
 
 未 push のローカルコミットがある場合は、勝手に破棄せず更新を中止します (安全のため)。
 ローカルの変更を破棄してリモートに合わせたい場合は `POST /api/update` に `{ "force": true }` を指定してください。

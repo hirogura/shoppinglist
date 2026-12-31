@@ -1124,10 +1124,24 @@ async fn run_command(
     args: &[&str],
     timeout_secs: u64,
 ) -> CommandResult {
-    let child = tokio::process::Command::new(command)
-        .args(args)
+    run_command_env(app_root, command, args, timeout_secs, &[]).await
+}
+
+async fn run_command_env(
+    app_root: &FsPath,
+    command: &str,
+    args: &[&str],
+    timeout_secs: u64,
+    extra_env: &[(&str, &str)],
+) -> CommandResult {
+    let mut cmd = tokio::process::Command::new(command);
+    cmd.args(args)
         .current_dir(app_root)
-        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    for (key, value) in extra_env {
+        cmd.env(key, value);
+    }
+    let child = cmd
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1239,7 +1253,20 @@ async fn update_from_github(state: &Shared, force: bool) -> Value {
     }
     steps.push(format!("適用完了: {}", reset.stdout));
 
-    // Rust バイナリ (rust/shoppinglist) は未追跡ファイルだが、消すと起動できなくなるため保持する
+    // Rust バイナリ (rust/shoppinglist) はリポジトリに同梱されているため、
+    // git reset で新しいバイナリに置き換わる。実行権限だけ念のため揃える。
+    let binary = app_root.join("rust").join("shoppinglist");
+    if binary.exists() {
+        chmod(&binary, 0o755);
+        steps.push("Rust バイナリ更新完了 (同梱バイナリ)".to_string());
+    } else {
+        return json!({
+            "ok": false,
+            "message": "Rust バイナリ (rust/shoppinglist) が見つかりません",
+            "steps": steps,
+        });
+    }
+
     let clean = run_command(
         &app_root,
         "git",
@@ -1251,46 +1278,26 @@ async fn update_from_github(state: &Shared, force: bool) -> Value {
         steps.push(format!("不要ファイル削除: {}", clean.stdout));
     }
 
-    // cargo があれば Rust バイナリを再ビルドする。無ければ現在のバイナリを保持する。
-    let cargo_check = run_command(&app_root, "cargo", &["--version"], 30).await;
-    if cargo_check.code == 0 && app_root.join("rust").join("Cargo.toml").exists() {
-        let build = run_command(
+    // systemd ユニットが Node 版起動のままなら Rust 版へ切り替える (冪等)。
+    // 再起動は呼び出し側が行う。失敗しても現在のプロセスのまま継続する。
+    let migrate_script = app_root.join("deploy").join("migrate-to-rust.sh");
+    if migrate_script.exists() {
+        let migrate = run_command_env(
             &app_root,
-            "cargo",
-            &["build", "--release", "--manifest-path", "rust/Cargo.toml"],
-            900,
+            "bash",
+            &[migrate_script.to_string_lossy().as_ref()],
+            120,
+            &[("SHOPPINGLIST_MIGRATE_NO_RESTART", "1")],
         )
         .await;
-        if build.code != 0 {
-            let detail =
-                if build.stderr.is_empty() { build.stdout.clone() } else { build.stderr.clone() };
-            return json!({
-                "ok": false,
-                "message": format!("Rust バイナリのビルドに失敗しました: {}", detail),
-                "steps": steps,
-            });
+        if !migrate.stdout.is_empty() {
+            steps.push(migrate.stdout.clone());
         }
-        let built = app_root.join("rust").join("target").join("release").join("shoppinglist");
-        let dest = app_root.join("rust").join("shoppinglist");
-        let tmp = app_root.join("rust").join("shoppinglist.new");
-        match std::fs::copy(&built, &tmp).and_then(|_| std::fs::rename(&tmp, &dest)) {
-            Ok(_) => {
-                chmod(&dest, 0o755);
-                steps.push("Rust バイナリ更新完了".to_string());
-            }
-            Err(e) => {
-                return json!({
-                    "ok": false,
-                    "message": format!("Rust バイナリの配置に失敗しました: {}", e),
-                    "steps": steps,
-                });
-            }
+        if migrate.code != 0 {
+            steps.push(
+                "Rust 版への自動移行はできませんでした (現在のまま継続します)".to_string(),
+            );
         }
-    } else {
-        steps.push(
-            "cargo が無いため現在の Rust バイナリを保持しました (ソース更新分は再ビルド後に反映されます)"
-                .to_string(),
-        );
     }
 
     let after = run_command(&app_root, "git", &["rev-parse", "HEAD"], 120).await;
@@ -1448,6 +1455,10 @@ fn detect_version(app_root: &FsPath) -> String {
 
 #[tokio::main]
 async fn main() {
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("shoppinglist {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let app_root = detect_app_root();
     let data_dir = PathBuf::from(
         std::env::var("SHOPPINGLIST_DATA_DIR").unwrap_or_else(|_| "/opt/shoppinglist-data".to_string()),

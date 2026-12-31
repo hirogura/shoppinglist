@@ -11,7 +11,7 @@ function runCommand(command, args, options = {}) {
       {
         cwd: options.cwd || APP_ROOT,
         timeout: options.timeout || 120000,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(options.env || {}) },
       },
       (error, stdout, stderr) => {
         resolve({
@@ -114,6 +114,17 @@ async function updateFromGitHub(options = {}) {
     };
   }
   steps.push('依存関係更新完了');
+
+  // systemd ユニットが Node 版起動のままなら Rust 版へ切り替える。
+  // 再起動は呼び出し側 (routes) が行う。失敗しても Node 版のまま継続する。
+  const migrate = await runCommand('bash', ['deploy/migrate-to-rust.sh'], {
+    timeout: 120000,
+    env: { SHOPPINGLIST_MIGRATE_NO_RESTART: '1' },
+  });
+  if (migrate.stdout) steps.push(migrate.stdout);
+  if (migrate.code !== 0) {
+    steps.push('Rust 版への自動移行はできませんでした (Node 版のまま継続します)');
+  }
 
   const after = await runCommand('git', ['rev-parse', 'HEAD']);
   steps.push(`更新後: ${after.stdout || '(不明)'}`);
